@@ -20,6 +20,19 @@ for _ in $(seq 1 30); do
     sleep 1
 done
 
+# Home Assistant used to listen on 8123 by default; newer versions default to
+# port 80. If ha_url still names 8123, also try port 80 on the same host. The
+# access token is handed to whatever answers there, so only accept a server
+# whose manifest identifies it as Home Assistant.
+HA_ALT_URL=""
+if [[ "${HA_URL}" =~ ^(http://(\[[^]]+\]|[^/:@]+)):8123/?$ ]]; then
+    HA_ALT_URL="${BASH_REMATCH[1]}"
+fi
+is_home_assistant() {
+    curl -sf --connect-timeout 1 --max-time 3 "$1/manifest.json" 2>/dev/null \
+        | jq -e '.name == "Home Assistant"' >/dev/null 2>&1
+}
+
 bashio::log.info "Waiting for Home Assistant at ${HA_URL} ..."
 HA_REACHABLE=false
 for _ in $(seq 1 90); do
@@ -27,13 +40,26 @@ for _ in $(seq 1 90); do
         HA_REACHABLE=true
         break
     fi
+    if [ -n "${HA_ALT_URL}" ] && is_home_assistant "${HA_ALT_URL}"; then
+        bashio::log.warning "Home Assistant does not answer at ${HA_URL}, but it does at ${HA_ALT_URL} (port 80); using that. Set ha_url to ${HA_ALT_URL} to silence this."
+        # A dashboard_custom_url pointing elsewhere is left alone.
+        if [[ "${DASHBOARD_URL}" == "${HA_URL%/}/"* ]]; then
+            DASHBOARD_URL="${HA_ALT_URL}/${DASHBOARD_URL#"${HA_URL%/}/"}"
+        fi
+        HA_URL="${HA_ALT_URL}"
+        HA_REACHABLE=true
+        break
+    fi
     sleep 2
 done
+# The Python app read its environment before this was known. It picks the
+# address up from here once the browser is running.
+printf '%s\n' "${HA_URL%/}" > /run/dashboard-stream-ha-url
 if [ "${HA_REACHABLE}" = "true" ]; then
     bashio::log.info "Home Assistant is reachable at ${HA_URL}"
 else
     bashio::log.warning "Home Assistant was not reachable at ${HA_URL}; starting the browser anyway."
-    bashio::log.warning "If this persists, set ha_url to an address this app can resolve, e.g. http://127.0.0.1:8123 or http://<host-ip>:8123 (.local names need working mDNS/DNS)."
+    bashio::log.warning "If this persists, set ha_url to an address this app can resolve, e.g. http://127.0.0.1:8123 or http://<host-ip>:8123, with the port Home Assistant really listens on (.local names need working mDNS/DNS)."
 fi
 
 CHROMIUM_BIN="$(command -v chromium || command -v chromium-browser || echo /usr/bin/chromium)"

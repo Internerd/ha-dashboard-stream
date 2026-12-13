@@ -87,7 +87,7 @@ camera.
 
 | Option | Description |
 | --- | --- |
-| `ha_url` | Base URL the internal browser uses to reach Home Assistant. If its host name does not resolve inside the app (common for the default `homeassistant.local`, an mDNS name), the app falls back to `127.0.0.1` with the same scheme and port and logs a warning. |
+| `ha_url` | Base URL the internal browser uses to reach Home Assistant. If its host name does not resolve inside the app (common for the default `homeassistant.local`, an mDNS name), the app falls back to `127.0.0.1` with the same scheme and port and logs a warning. If nothing answers at an `http://` address on port 8123, the app also tries port 80 on the same host, the default of newer Home Assistant versions. |
 | `ha_long_lived_token` | Optional token used to auto-sign the browser in (see above). |
 | `dashboard_path` | Fallback dashboard path, used until you pick one in the Web UI. |
 | `dashboard_custom_url` | Advanced: render a full custom URL instead. |
@@ -136,12 +136,29 @@ talks ONVIF to it on the standard HTTP port, not on this app's `8080`. So:
 
 1. Set `onvif_extra_port` to `80` in the app options (leave `onvif_port` at
    `8080`; the Supervisor watchdog is wired to it). The app then answers
-   ONVIF on both ports. If something else on the Home Assistant host
-   already uses port 80, the app logs a warning and keeps working on 8080 -
-   in that case use the manual RTSP method instead.
+   ONVIF on both ports. Port 80 has to be free on the Home Assistant host -
+   see below if it is not.
 2. Enter the plain IP address of the Home Assistant host - the one the
    startup log names in its `Listening: …` line - with the
    `stream_username` / `stream_password`.
+
+*If Home Assistant itself uses port 80* (the default of newer versions; you
+open it without a port in the address), Protect's request ends up at Home
+Assistant and the adoption fails. The two cannot share the port. Either use
+the manual RTSP method, or move Home Assistant, in this order:
+
+1. **Settings &rarr; System &rarr; Network &rarr; HTTP server**: set the port
+   to `8123`. Home Assistant restarts; open it at the new address and confirm
+   the change, otherwise it goes back to the old port after five minutes.
+2. Set `ha_url` to the new address, e.g. `http://192.168.1.10:8123`, and
+   `onvif_extra_port` to `80`.
+3. Restart this app. The log must say
+   `Also serving ONVIF/snapshot on 0.0.0.0:80`.
+4. Update bookmarks, the companion apps and anything else that opens Home
+   Assistant without a port.
+
+Do not leave both on port 80: this app starts before Home Assistant when the
+host boots, so it could take the port and keep Home Assistant from using it.
 
 If discovery doesn't find the camera (common across VLAN boundaries, or
 with switches that filter multicast), the manual RTSP method above always
@@ -212,6 +229,12 @@ Python app (aiohttp, one process):
 - **Stuck on the login screen** - re-check the Trusted Networks CIDR (it
   must include the app's actual source address) or regenerate the
   Long-Lived Access Token; tokens can be revoked from the HA user profile.
+- **`chrome-error://` in the log** - the browser could not reach Home
+  Assistant. Check the host and the port in `ha_url` against the address you
+  open Home Assistant with.
+- **UniFi Protect's Advanced Adoption fails** - look for `Could not also
+  listen on port 80` in the log. Port 80 is then taken, usually by Home
+  Assistant itself; see "Adding to UniFi Protect" above.
 - **UniFi Protect can't discover the camera** - use the manual RTSP entry
   method instead; WS-Discovery multicast is frequently blocked between
   VLANs.

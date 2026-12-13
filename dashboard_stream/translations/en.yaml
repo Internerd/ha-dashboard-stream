@@ -5,7 +5,8 @@ configuration:
     description: >-
       Full base URL the internal browser uses to reach your Home Assistant
       frontend, e.g. http://homeassistant.local:8123 or
-      http://192.168.1.10:8123. Must be reachable from this app.
+      http://192.168.1.10:8123. Must be reachable from this app. Use the port
+      Home Assistant really listens on - newer versions default to 80.
   ha_long_lived_token:
     name: Long-Lived Access Token
     description: >-
@@ -81,7 +82,8 @@ configuration:
       port - UniFi Protect's "Advanced Adoption" probes the address you type
       there rather than a port you choose. The app keeps listening on the
       regular ONVIF port too, and simply logs a warning if the extra port is
-      already taken on the host.
+      already taken on the host. Home Assistant itself may be using port 80;
+      see the documentation for how to move it.
   onvif_enabled:
     name: Enable ONVIF
     description: >-

@@ -4,6 +4,26 @@ All notable changes to the **Dashboard Stream Cam** app are documented in
 this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.9.5] - 2026-12-13
+
+### Fixed
+
+- **Error page instead of the dashboard when Home Assistant listens on port
+  80.** Newer Home Assistant versions default to port 80, while `ha_url`
+  defaults to 8123. If nothing answers at an `http://…:8123` address, the app
+  now also tries port 80 on the same host and uses it if Home Assistant is
+  there. A warning in the log names the address to put in `ha_url`.
+- The startup log's `Listening:` line listed `onvif_extra_port` even when the
+  port could not be opened.
+
+### Changed
+
+- When `onvif_extra_port` is already in use, the log now says that UniFi
+  Protect's Advanced Adoption will not find the camera, and what to do about
+  it, instead of only that the port is taken.
+- The documentation covers the port 80 conflict between Home Assistant and
+  Advanced Adoption.
+
 ## [1.9.4] - 2026-11-01
 
 ### Fixed

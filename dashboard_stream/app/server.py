@@ -65,6 +65,10 @@ SUPERVISOR_WS_URLS = (
     "http://172.30.32.2/core/websocket",
 )
 
+# Written by services.d/chromium/run before it starts the browser: the address
+# Home Assistant actually answered on, which may be port 80 instead of 8123.
+HA_URL_FILE = "/run/dashboard-stream-ha-url"
+
 SNAPSHOT_PATH = "/data/snapshot.jpg"
 INDEX_HTML = (Path(__file__).parent / "web" / "index.html").read_text(encoding="utf-8")
 
@@ -118,6 +122,21 @@ class BrowserSupervisor:
         self.current_url = url
         await browser.navigate(self.session, self.settings.cdp_port, url)
 
+    def _adopt_ha_url(self) -> None:
+        """Switch to the Home Assistant address the browser was started with."""
+        try:
+            url = Path(HA_URL_FILE).read_text(encoding="utf-8").strip()
+        except OSError:
+            return
+        old = self.settings.ha_url
+        if not url or url == old:
+            return
+        logger.info("Using Home Assistant at %s instead of %s", url, old)
+        self.settings.ha_url = url
+        # A dashboard_custom_url pointing elsewhere is left alone.
+        if self.current_url.startswith((f"{old}/", f"{old}?")):
+            self.current_url = url + self.current_url[len(old):]
+
     async def run(self) -> None:
         s = self.settings
         while True:
@@ -127,6 +146,7 @@ class BrowserSupervisor:
                 continue
 
             logger.info("Chromium is up, bootstrapping session")
+            self._adopt_ha_url()
             if s.ha_token:
                 try:
                     await browser.inject_login(self.session, s.cdp_port, s.ha_url, s.ha_token)
@@ -165,7 +185,8 @@ class BrowserSupervisor:
             logger.warning(
                 "The browser could not load %s (Chromium error page, title %r). The host in "
                 "ha_url is unreachable or does not resolve from this app - set ha_url to an IP "
-                "address, e.g. http://127.0.0.1:8123 or http://<host-ip>:8123.",
+                "address, e.g. http://127.0.0.1:8123 or http://<host-ip>:8123, with the port "
+                "Home Assistant really listens on.",
                 self.current_url,
                 page.get("title"),
             )
@@ -561,18 +582,32 @@ async def main() -> None:
     # where it is - UniFi Protect's "Advanced Adoption" takes an address, not
     # a port. Serving the same app on a second port lets those find it. A port
     # already used on the host must not take the whole app down with it.
+    extra_port_open = False
     if settings.onvif_extra_port:
         try:
             await web.TCPSite(public_runner, "0.0.0.0", settings.onvif_extra_port).start()  # noqa: S104 - same service, see SECURITY.md
         except OSError as err:
             logger.warning(
-                "Could not also listen on port %s (%s). Something else on this host is "
-                "using it; ONVIF stays reachable on port %s.",
+                "Could not also listen on port %s (onvif_extra_port): %s. ONVIF stays reachable "
+                "on port %s, but an NVR that only tries port %s - such as UniFi Protect's "
+                "Advanced Adoption - will NOT find this camera.%s Or add the camera by RTSP "
+                "URL instead: rtsp://%s:%s/stream",
                 settings.onvif_extra_port,
                 err,
                 settings.onvif_port,
+                settings.onvif_extra_port,
+                (
+                    " Port 80 is often taken by Home Assistant itself: move it to 8123 under "
+                    "Settings > System > Network > HTTP server, set ha_url to match, then "
+                    "restart this app."
+                    if settings.onvif_extra_port == 80
+                    else " Free that port on the host and restart this app."
+                ),
+                local_ip,
+                settings.rtsp_port,
             )
         else:
+            extra_port_open = True
             logger.info(
                 "Also serving ONVIF/snapshot on 0.0.0.0:%s (onvif_extra_port)",
                 settings.onvif_extra_port,
@@ -593,7 +628,7 @@ async def main() -> None:
         settings.rtsp_port,
         local_ip,
         settings.onvif_port,
-        f" and :{settings.onvif_extra_port}" if settings.onvif_extra_port else "",
+        f" and :{settings.onvif_extra_port}" if extra_port_open else "",
         settings.ingress_port,
         f"rtsp://{local_ip}:{settings.rtsp_port}/stream",
     )

@@ -91,7 +91,9 @@ network isolation. Two things are done to limit the blast radius of this:
   anything it turns away.
 - If you use the optional `ha_long_lived_token` login method, that token
   is only ever sent to (a) your own configured `ha_url` over whatever
-  transport that URL uses, and (b) written into the headless browser's
+  transport that URL uses - or, if nothing answers at an `http://` address
+  on port 8123, port 80 on the same host, provided the server there
+  identifies itself as Home Assistant - and (b) written into the headless browser's
   local storage inside this app's own container. Prefer HTTPS for
   `ha_url` if the app and Home Assistant aren't on a fully trusted
   network segment, and use a token tied to a dedicated, low-privilege HA

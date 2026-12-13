@@ -23,7 +23,9 @@ def _int(value: str, default: int) -> int:
         return default
 
 
-@dataclass(frozen=True)
+# Not frozen: ha_url can move to port 80 once the browser's start script has
+# found Home Assistant there (BrowserSupervisor._adopt_ha_url).
+@dataclass
 class Settings:
     ha_url: str
     ha_token: str
